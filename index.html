@@ -1615,7 +1615,7 @@ function painel0(){const c=CLUBS[S.club],pos=myPos(),ob=objetivo(),ne=S.seasonEn
    ${preMatchCard(ne,nx)}
    ${nx&&nx[0]!==nx[1]?(()=>{const o=nx[0]===S.club?nx[1]:nx[0],t=o<100?tecOf(o):null;return t?`<p class="mut small">Técnico adversário: ${esc(t.n)} ${'★'.repeat(t.l)}</p>`:''})():''}
    ${S.plan&&ne?`<p class="small" style="margin-top:4px">Prioridade: <b class="${S.plan.pri[ne[0]==='PRE'||ne[0]==='MUN'?'LIB':ne[0]]===2?'neon':''}">${PRI_N[S.plan.pri[ne[0]==='PRE'||ne[0]==='MUN'?'LIB':ne[0]]??1]}</b>${fatigue()>0?` · <span class="red">desgaste -${fatigue().toFixed(1)}</span>`:''}</p>`:''}
-   <div class="btns"><button class="p" onclick="liveStart()" ${can('jogo')?'':'disabled'}>🎮 Assistir e comandar</button><button onclick="advance()" ${can('jogo')?'':'disabled'}>⚡ Resultado rápido</button><button onclick="advanceN(5)" ${can('jogo')?'':'disabled'}>⏩ 5</button></div>
+   <div class="btns"><button class="p" onclick="liveStart()" ${can('jogo')?'':'disabled'}>🎮 Assistir e comandar</button><button onclick="advance()" ${can('jogo')?'':'disabled'}>⚡ Resultado rápido</button><button onclick="advanceN(3)" ${can('jogo')?'':'disabled'}>⏩ 3 jogos<br><span class="small">${esc(compSh(ne))}</span></button></div>
    ${ROOM&&!can('jogo')?'<p class="mut small">Só presidente, vice e técnico comandam os jogos.</p>':''}</div>`:''}
   ${(initPlan(),!S.plan.locked&&!S.seasonEnded)?`<div class="card" style="border-color:var(--neon)"><h3>Planejamento da temporada ${S.season}</h3><p class="mut small">Antes do primeiro jogo: escolha as prioridades (Brasileirão, estadual, Copa do Brasil, continentais) e anuncie até 3 metas — tríplice coroa, título, G4, não cair, caixa positivo...</p><div class="btns"><button class="p" onclick="SUB.cp='plan';go('tabela')">Planejar</button></div></div>`:''}
   ${banned()?`<div class="card" style="border-color:var(--red)"><h3 class="red">⛔ Transfer ban</h3><p class="mut small">${esc(banBlock())}</p><div class="btns"><button class="p" onclick="SUB.cl='div';go('clube')">Ver e pagar</button></div></div>`:''}
@@ -1643,7 +1643,19 @@ function showResult(r){
    <div class="flex" style="justify-content:center;gap:14px;margin:14px 0">${tBadge(g.h)}<span class="big">${g.gh} x ${g.ga}</span>${tBadge(g.a)}</div>
    <p class="mut small" style="text-align:center">${esc((S.log[0]||[0,''])[1])}</p>
    <div class="btns"><button class="p" onclick="closeModal()">Continuar</button></div>`);}}
-function advanceN(n){if(S.evt)return advance();for(let k=0;k<n&&!S.over&&!S.seasonEnded&&!S.evt;k++)playDate();save();render();}
+const COMP_SH={L:'Brasileirão',E:'Estadual',CB:'Copa do Brasil',LIB:'Libertadores',PRE:'Pré-Liberta',SUL:'Sul-Americana',MUN:'Mundial'};
+function compSh(e){return e?(COMP_SH[e[0]]||e[0]):''}
+function myLine(r){if(!r)return null;const g=r.kind==='L'?r.myGame:r.cup?[r.cup.h,r.cup.a,r.cup.gh,r.cup.ga]:null;if(!g)return null;const me=S.club,nm=t=>t<100?CLUBS[t].s:(typeof EXT!=='undefined'&&EXT[t-100]?EXT[t-100][1]||EXT[t-100][0]:'?');const mg=g[0]===me?g[2]:g[3],og=g[0]===me?g[3]:g[2];return `${mg>og?'✅':mg<og?'❌':'➖'} ${nm(g[0])} ${g[2]} x ${g[3]} ${nm(g[1])}`}
+let ADV=null;
+function advanceN(n){if(S.evt)return advance();const e0=nextEvent();ADV={c0:e0&&e0[0],left:n,L:[]};advRun();}
+function advRun(){const A=ADV;let stop=null;
+  while(A.left>0&&!S.over&&!S.seasonEnded&&!S.evt){const e=nextEvent();if(e&&e[0]!==A.c0){stop=e;break}const l=myLine(playDate());if(l)A.L.push(l);A.left--;}
+  save();render();if(S.over){ADV=null;return;}
+  const tit=`${COMP_SH[A.c0]||''}: ${A.L.length} jogo(s)`,res=A.L.map(esc).join('<br>')||'Nenhum jogo ainda.';
+  if(stop&&A.left>0)return modal(`<h2>${esc(tit)}</h2><p class="mut" style="font-size:14px">${res}</p><div class="sep"></div><p>⏸️ No meio do caminho tem jogo de <b>${esc(compSh(stop))}</b>${(()=>{const o=evOpp(stop);if(!o||o[0]===o[1])return '';const t=o[0]===S.club?o[1]:o[0];const n=t<100?CLUBS[t].n:(EXT[t-100]||['?'])[0];return ' contra o <b>'+esc(n)+'</b> ('+esc(o[2])+')'})()}. O que você quer fazer?</p>
+    <div class="btns" style="flex-direction:column"><button class="p" onclick="closeModal();ADV=null;liveStart()">🎮 Assistir esse jogo ao vivo</button><button onclick="advOther()">⚡ Resultado rápido e seguir com o ${esc(COMP_SH[A.c0]||'')}</button><button onclick="closeModal();ADV=null">✋ Parar aqui</button></div>`);
+  ADV=null;modalMsg(tit,A.L.join('\n')+(S.evt?'\n\n🚨 Parei: tem uma crise esperando decisão do presidente.':''));}
+function advOther(){closeModal();if(!ADV)return;const cs=compSh(nextEvent());const l=myLine(playDate());if(l)ADV.L.push(l+' ('+cs+')');advRun();}
 function doNextSeason(){nextSeason();save();render();}
 function acceptOffer(k){sellTo(S.ofertas[k]);save();render();}
 function rejectOffer(k){S.ofertas.splice(k,1);save();render();}
