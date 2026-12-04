@@ -504,7 +504,7 @@ async function push(){if(!db||!ROOM)return;if(pushing){pendingPush=true;return;}
   catch(e){toast('Não consegui salvar na sala. Seu acesso pode ser só de leitura.');}
   pushing=false;if(pendingPush){pendingPush=false;push();}}
 function genCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s}
-async function initOnline(){try{db=await claude.use('db');userNs=await claude.use('user');if(userNs){MYUID=await userNs.id();try{const m=await userNs.me();MYNAME=(m&&m.name)||''}catch(e){}}}catch(e){db=null}await cloudLoad();render();}
+async function initOnline(){try{db=await claude.use('db');userNs=await claude.use('user');if(userNs){MYUID=await userNs.id();try{const m=await userNs.me();MYNAME=(m&&m.name)||''}catch(e){}try{await checkDev(null,await userNs.isOwner())}catch(e){}}}catch(e){db=null}await cloudLoad();render();}
 async function createRoom(){if(!db)return modalMsg('Modo online indisponível','Entre com sua conta para usar salas.');
   const code=genCode();try{await db.doc(ONLINE_PATH+'/'+code).set({st:JSON.stringify(S),at:Date.now(),by:MYUID||'',own:MYUID||'',mem:{[MYUID||'eu']:'pres'},clube:CLUBS[S.club].n});
   ROOM={code,mem:{[MYUID]:'pres'},own:MYUID};MYROLE='pres';subscribe(code);addLog(`🌐 Sala online criada: código ${code}.`);save();render();
@@ -1554,7 +1554,7 @@ async function initFirebase(){const V='https://www.gstatic.com/firebasejs/10.12.
   try{await loadJs(V+'firebase-app-compat.js');await loadJs(V+'firebase-auth-compat.js');await loadJs(V+'firebase-firestore-compat.js');}catch(e){FBERR='Sem conexão com o Google. Verifique a internet.';FBREADY=1;render();return}
   firebase.initializeApp(FB_CFG);const auth=firebase.auth();
   auth.getRedirectResult().catch(e=>{FBERR=fbMsg(e);render()});
-  auth.onAuthStateChanged(async u=>{if(u){db=firebase.firestore();MYUID=u.uid;MYNAME=u.displayName||u.email||'';
+  auth.onAuthStateChanged(async u=>{if(u){db=firebase.firestore();MYUID=u.uid;MYNAME=u.displayName||u.email||'';await checkDev(u.email,false);
       try{await db.doc('perfis/'+u.uid).set({name:MYNAME},{merge:true})}catch(e){}
       userNs={id:async()=>MYUID,me:async()=>({id:MYUID,name:MYNAME}),profiles:async ids=>{const o={};await Promise.all(ids.map(async id=>{try{const d=await db.doc('perfis/'+id).get();o[id]={name:(d.exists&&d.data().name)||''}}catch(e){o[id]={name:''}}}));return o}};
       await cloudLoad();}else{db=null;MYUID=null;MYNAME='';userNs=null;}
@@ -1605,6 +1605,11 @@ function xiModal(){const sq=squad(S.club).map(p=>({...p,o:ovr(p)})).sort((a,b)=>
   <div class="mut small" style="margin-bottom:6px">Titulares: <b>${EDXI.length}/11</b></div>
   ${sq.map(p=>{const on=EDXI.includes(p.i),inj=injured(p.i);return `<div class="row" onclick="${inj?'':'xiToggle('+p.i+')'}" style="cursor:pointer;${on?'background:rgba(245,184,46,.12);border-radius:10px':''}${inj?';opacity:.45':''}"><div class="ovr">${p.o}</div><div class="grow"><b>${esc(p.n)}</b><div class="mut small">${POSN[p.p]}${inj?' · 🚑 lesionado':''}</div></div><span style="font-size:20px">${on?'✅':'⬜'}</span></div>`}).join('')}
   <div class="btns" style="position:sticky;bottom:0;background:var(--card);padding-top:8px"><button class="p" onclick="xiSave()">Salvar time</button><button onclick="xiAuto()">Automático</button><button onclick="EDXI=null;closeModal()">Cancelar</button></div>`)}
+
+// ---------- Conta do dono: R$ 10 bi em caixa ao começar ----------
+const DEV_H='9b3796ed0a2a73dd4e942d9a7c8ce66ec4a769cb64e47d593635e17ca2aa4855';let IS_DEV=false;
+async function checkDev(email,owner){try{if(owner){IS_DEV=true;return}if(!email)return;const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email.trim().toLowerCase()));IS_DEV=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===DEV_H}catch(e){}}
+const _newGameOrig=newGame;newGame=function(ci){const r=_newGameOrig.apply(this,arguments);if(IS_DEV&&S&&!ROOM){S.caixa=10000;try{save()}catch(e){}}return r};
 
 function estNome(){const c=CLUBS[S.club];if(S.mando==='alt'&&altStadium(S.club))return (S.neg&&S.neg.altNome)||altStadium(S.club).nome;return (S.neg&&S.neg.estNome)||c.est}
 function migrateCups(){const r=S.round;initCups();const idx=S.cal.findIndex(e=>e[0]==='L'&&e[1]===r);for(let i=0;i<idx;i++){const e=S.cal[i];if(e[0]!=='L')playCup(e);}S.ci=Math.max(0,idx);if(S.round>=ROUNDS)S.ci=S.cal.findIndex((e,i)=>i>0&&S.cal[i-1][0]==='L'&&S.cal[i-1][1]===ROUNDS-1);}
