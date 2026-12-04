@@ -1577,36 +1577,47 @@ function autoXI(need,pool){const sl=slotsOf(myForm()),xi=[],used=new Set();
   for(const k in sl)for(const p of pool){if(sl[k]<=0)break;if(posShort(p)===k&&!used.has(p.i)){xi.push(p);used.add(p.i);sl[k]--;}}
   for(const k in sl)for(const p of pool){if(sl[k]<=0)break;if(!used.has(p.i)&&FAM[k]===p.p&&p.p!=='GOL'){xi.push(p);used.add(p.i);sl[k]--;}}
   for(const p of pool){if(xi.length>=11)break;if(!used.has(p.i)&&(p.p!=='GOL'||!xi.some(x=>x.p==='GOL'))){xi.push(p);used.add(p.i)}}return xi}
-function myXI(){const pool=squad(S.club).filter(p=>!injured(p.i)).map(p=>({i:p.i,n:p.n,p:p.p,o:ovr(p)})).sort((a,b)=>b.o-a.o);
-  let xi=[];if(S.xi&&S.xi.length){const ids=new Set(S.xi);xi=pool.filter(p=>ids.has(p.i));if(xi.length<11){const rest=autoXI(null,pool.filter(p=>!ids.has(p.i)));for(const p of rest){if(xi.length>=11)break;xi.push(p)}}xi=xi.slice(0,11);}
-  else xi=autoXI(null,pool);
-  const left=slotsOf(myForm()),out=[];const sorted=[...xi].sort((a,b)=>b.o-a.o);
-  for(const p of sorted){const k=posShort(p);if(left[k]>0){left[k]--;out.push({...p,slot:k,fora:0})}else out.push({...p,slot:null,fora:1})}
-  for(const p of out)if(p.fora){let s=Object.keys(left).find(k=>left[k]>0&&FAM[k]===p.p&&p.p!=='GOL');if(s){p.fora=0.5}else s=Object.keys(left).find(k=>left[k]>0);if(s){left[s]--;p.slot=s}}
-  const ord='GOL LE ZAG LD MEI ATA';return out.sort((a,b)=>ord.indexOf(a.slot)-ord.indexOf(b.slot)||b.o-a.o)}
 const _best11Orig=best11,_lineupOrig=lineup;
-best11=function(c){if(c!==S.club)return _best11Orig(c);const xi=myXI();if(!xi.length)return 50;let t=0;for(const p of xi)t+=p.fora===0.5?p.o-4:p.fora?p.o-(p.slot==='GOL'||p.p==='GOL'?20:8):p.o;for(let k=xi.length;k<11;k++)t+=50;return t/11};
+best11=function(c){if(c!==S.club)return _best11Orig(c);const xi=myXI();/*v2*/if(!xi.length)return 50;let t=0;for(const p of xi)t+=p.fora===0.5?p.o-4:p.fora?p.o-(p.slot==='GOL'||p.p==='GOL'?20:8):p.o;for(let k=xi.length;k<11;k++)t+=50;return t/11};
 lineup=function(c){if(c!==S.club)return _lineupOrig(c);return myXI().map(p=>({i:p.i,n:p.n,p:p.p,o:p.o}))};
-let EDXI=null;
-function xiCard(){const xi=myXI(),f=myForm(),man=S.xi&&S.xi.length;const rows=[['ATA'],['MEI'],['LE','ZAG','LD'],['GOL']].map(g=>xi.filter(p=>g.includes(p.slot)));
+// slots nomeados da formação, na ordem de exibição (frente → gol)
+function slotList(f){const sl=slotsOf(f),L=[];const add=(k,n)=>{for(let j=0;j<n;j++)L.push({id:k+(n>1?j+1:''),k})};
+  add('ATA',sl.ATA);add('MEI',sl.MEI);add('LE',sl.LE);add('ZAG',sl.ZAG);add('LD',sl.LD);add('GOL',1);return L}
+const SLOTN={GOL:'Goleiro',ZAG:'Zagueiro',LD:'Lateral-direito',LE:'Lateral-esquerdo',MEI:'Meio-campo',ATA:'Atacante'};
+function fitOf(p,k){const s=posShort(p);if(s===k)return 0;if(k==='GOL'||p.p==='GOL')return 1;if(FAM[k]===p.p)return 0.5;return 1}
+function myXI(){const pool=squad(S.club).filter(p=>!injured(p.i)).map(p=>({i:p.i,n:p.n,p:p.p,o:ovr(p)})).sort((a,b)=>b.o-a.o);
+  const f=myForm(),L=slotList(f),man=(S.slots&&S.slotsF===f)?S.slots:{},used=new Set(),out=[];
+  for(const s of L){const id=man[s.id];const p=pool.find(x=>x.i===id);if(p&&!used.has(p.i)){used.add(p.i);out.push({...p,slot:s.k,sid:s.id,fora:fitOf(p,s.k)})}else out.push(null)}
+  L.forEach((s,ix)=>{if(out[ix])return;let p=pool.find(x=>!used.has(x.i)&&posShort(x)===s.k)||pool.find(x=>!used.has(x.i)&&FAM[s.k]===x.p&&x.p!=='GOL')||pool.find(x=>!used.has(x.i)&&(s.k==='GOL'||x.p!=='GOL'));if(p){used.add(p.i);out[ix]={...p,slot:s.k,sid:s.id,fora:fitOf(p,s.k),auto:1}}});
+  return out.filter(Boolean)}
+let EDS=null,EDF=null,EDPICK=null;
+function pitchHTML(xiBySid,f,editable){const L=slotList(f);const rows=[['ATA'],['MEI'],['LE','ZAG','LD'],['GOL']].map(g=>L.filter(s=>g.includes(s.k)));
+  return `<div style="margin-top:10px;background:linear-gradient(#123a1c,#0d2a15);border:1px solid #1f5a2c;border-radius:12px;padding:10px 4px">${rows.map(r=>`<div style="display:flex;justify-content:space-around;margin:8px 0">${r.map(s=>{const p=xiBySid[s.id];const col=!p?'transparent':p.fora===1?'#ff9f43':p.fora?'#ffd27a':'var(--neon)';
+    return `<div style="text-align:center;width:62px;${editable?'cursor:pointer':''}" ${editable?`onclick="xiPick('${s.id}')"`:''}><div style="width:34px;height:34px;border-radius:50%;margin:0 auto;background:${col};border:2px ${p?'solid':'dashed'} ${p?col:'#9fd8a8'};color:#111;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center">${p?p.o:'+'}</div><div class="small" style="color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p?esc(p.n.split(' ').slice(-1)[0]):'&nbsp;'}</div><div style="font-size:9px;color:#bfe">${s.k}</div></div>`}).join('')}</div>`).join('')}</div>`}
+function xiCard(){const xi=myXI(),f=myForm(),man=S.slots&&S.slotsF===f&&Object.keys(S.slots).length;const by={};for(const p of xi)by[p.sid]=p;
   return `<div class="card"><div class="flex"><div class="grow"><h3 style="margin:0">📋 Escalação · ${f}</h3><div class="mut small">${man?'Time escolhido por você':'Automático: os melhores de cada posição'} · força ${best11(S.club).toFixed(1)}</div></div><button class="p" onclick="xiOpen()" ${can('elenco')?'':'disabled'}>Escalar</button></div>
-  <div style="margin-top:10px;background:linear-gradient(#123a1c,#0d2a15);border:1px solid #1f5a2c;border-radius:12px;padding:10px 6px">${rows.map(r=>`<div style="display:flex;justify-content:space-around;margin:6px 0">${r.map(p=>`<div style="text-align:center;width:64px"><div style="width:30px;height:30px;border-radius:50%;margin:0 auto;background:${p.fora===1?'#ff9f43':p.fora?'#ffd27a':'var(--neon)'};color:#111;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center">${p.o}</div><div class="small" style="color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.n.split(' ').slice(-1)[0])}</div><div style="font-size:9px;color:#bfe">${p.slot}</div></div>`).join('')}</div>`).join('')}</div>
-  ${xi.some(p=>p.fora)?'<p class="small" style="margin-top:6px;color:#ff9f43">🟠 Improvisado fora da posição (perde força). 🟡 Zagueiro na lateral ou lateral na zaga (perde um pouco).</p>':''}</div>`}
-function xiOpen(){EDXI=myXI().map(p=>p.i);xiModal()}
-function xiToggle(i){const k=EDXI.indexOf(i);if(k>=0)EDXI.splice(k,1);else{if(EDXI.length>=11)return toast('Já tem 11. Tire alguém primeiro.');EDXI.push(i)}xiModal()}
-function xiForm(f){S.form=f;xiModal()}
-function xiAuto(){S.xi=[];EDXI=null;closeModal();save();render();toast('Escalação automática ligada.')}
-function xiSave(){if(EDXI.length!==11)return toast('Escolha exatamente 11 titulares.');const sq=squad(S.club),g=sq.filter(p=>EDXI.includes(p.i)&&p.p==='GOL').length;if(g!==1&&!confirmXI)return toast(g?'Só pode 1 goleiro no time.':'Coloque 1 goleiro.');S.xi=[...EDXI];EDXI=null;closeModal();save();render();toast('Time titular salvo!')}
-let confirmXI=0;
-function xiModal(){const OR='GOL ZAG LD LE MEI ATA';const sq=squad(S.club).map(p=>({...p,o:ovr(p)})).sort((a,b)=>OR.indexOf(posShort(a))-OR.indexOf(posShort(b))||b.o-a.o);const f=myForm(),need=FORMS[f];
-  const need2=slotsOf(f),cnt={GOL:0,ZAG:0,LD:0,LE:0,MEI:0,ATA:0};for(const p of sq)if(EDXI.includes(p.i))cnt[posShort(p)]++;
-  modal(`<h2>📋 Escalar o time</h2><p class="mut small">Escolha a formação e toque nos jogadores para colocar ou tirar do time titular. Esse é o time padrão de todos os jogos (no jogo ao vivo você ainda faz as substituições). Lesionado sai sozinho e o melhor reserva entra.</p>
+  ${pitchHTML(by,f,false)}${xi.some(p=>p.fora)?'<p class="small" style="margin-top:6px;color:#ff9f43">🟠 Improvisado fora do setor (perde força) · 🟡 Zagueiro na lateral ou vice-versa (perde um pouco).</p>':''}</div>`}
+function xiOpen(){EDF=myForm();EDS={};if(S.slots&&S.slotsF===EDF)EDS={...S.slots};EDPICK=null;xiModal()}
+function xiForm(f){EDF=f;EDS={};EDPICK=null;xiModal()}
+function xiPick(sid){EDPICK=sid;xiModal()}
+function xiSet(i){for(const k in EDS)if(EDS[k]===i)delete EDS[k];if(i==null)delete EDS[EDPICK];else EDS[EDPICK]=i;EDPICK=null;xiModal()}
+function xiAuto(){S.slots={};S.slotsF=null;S.xi=[];closeModal();save();render();toast('Escalação automática ligada.')}
+function xiSave(){S.form=EDF;S.slots={...EDS};S.slotsF=EDF;S.xi=[];closeModal();save();render();toast('Time titular salvo!')}
+function xiModal(){const f=EDF,L=slotList(f),sq=squad(S.club).map(p=>({...p,o:ovr(p)}));const by={};
+  for(const s of L){const p=sq.find(x=>x.i===EDS[s.id]);if(p)by[s.id]={...p,fora:fitOf(p,s.k)}}
+  const filled=Object.keys(by).length;
+  if(EDPICK){const s=L.find(x=>x.id===EDPICK),k=s.k,cur=EDS[EDPICK],inUse=new Set(Object.entries(EDS).filter(([a])=>a!==EDPICK).map(e=>e[1]));
+    const row=p=>{const inj=injured(p.i),use=inUse.has(p.i);return `<div class="row" onclick="${inj?'':'xiSet('+p.i+')'}" style="cursor:pointer;${p.i===cur?'background:rgba(245,184,46,.15);border-radius:10px':''}${inj?';opacity:.4':''}"><div class="ovr">${p.o}</div><div class="grow"><b>${esc(p.n)}</b><div class="mut small">${posLabel(p)}${inj?' · 🚑 lesionado':use?' · já escalado (troca de posição)':''}</div></div>${p.i===cur?'✅':''}</div>`};
+    const nat=sq.filter(p=>posShort(p)===k).sort((a,b)=>b.o-a.o),fam=sq.filter(p=>posShort(p)!==k&&FAM[k]===p.p).sort((a,b)=>b.o-a.o),oth=sq.filter(p=>p.p!==FAM[k]).sort((a,b)=>b.o-a.o);
+    return modal(`<h2>${SLOTN[k]}</h2><p class="mut small">Escolha quem joga nessa posição.</p>
+      ${nat.map(row).join('')||'<p class="mut small">Nenhum jogador dessa posição no elenco.</p>'}
+      ${fam.length?`<div class="mut small" style="margin:10px 0 4px;color:#ffd27a">Improvisar (mesmo setor, perde um pouco)</div>${fam.map(row).join('')}`:''}
+      <details style="margin-top:10px"><summary class="mut small" style="color:#ff9f43">Improvisar jogador de outro setor (perde bastante)</summary>${oth.map(row).join('')}</details>
+      <div class="btns" style="position:sticky;bottom:0;background:var(--card);padding-top:8px">${cur!=null?'<button onclick="xiSet(null)">Deixar vazio</button>':''}<button onclick="EDPICK=null;xiModal()">Voltar ao campo</button></div>`)}
+  modal(`<h2>📋 Escalar o time</h2><p class="mut small">Escolha a formação e <b>toque em cada posição do campo</b> para escolher o jogador. Posição vazia é preenchida automaticamente pelo melhor disponível. Lesionado sai sozinho e o melhor reserva da posição entra.</p>
   <div class="tabs" style="flex-wrap:wrap">${Object.keys(FORMS).map(k=>`<button class="${k===f?'on':''}" onclick="xiForm('${k}')">${k}</button>`).join('')}</div>
-  <div class="kpis" style="margin:8px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${['GOL','ZAG','LD','LE','MEI','ATA'].filter(p=>need2[p]||cnt[p]).map(p=>`<div class="kpi" style="padding:6px"><span class="mut small">${p}</span><b style="color:${cnt[p]===need2[p]?'var(--neon)':'#ff9f43'}">${cnt[p]}/${need2[p]}</b></div>`).join('')}</div>
-  <div class="mut small" style="margin-bottom:6px">Titulares: <b>${EDXI.length}/11</b></div>
-  ${sq.map(p=>{const on=EDXI.includes(p.i),inj=injured(p.i);return `<div class="row" onclick="${inj?'':'xiToggle('+p.i+')'}" style="cursor:pointer;${on?'background:rgba(245,184,46,.12);border-radius:10px':''}${inj?';opacity:.45':''}"><div class="ovr">${p.o}</div><div class="grow"><b>${esc(p.n)}</b><div class="mut small">${posLabel(p)}${inj?' · 🚑 lesionado':''}</div></div><span style="font-size:20px">${on?'✅':'⬜'}</span></div>`}).join('')}
-  <div class="btns" style="position:sticky;bottom:0;background:var(--card);padding-top:8px"><button class="p" onclick="xiSave()">Salvar time</button><button onclick="xiAuto()">Automático</button><button onclick="EDXI=null;closeModal()">Cancelar</button></div>`)}
-
+  ${pitchHTML(by,f,true)}<p class="mut small" style="margin-top:6px">Escolhidos: <b>${filled}/11</b>${filled<11?' · o resto entra no automático':''}</p>
+  <div class="btns"><button class="p" onclick="xiSave()">Salvar time</button><button onclick="xiAuto()">Automático</button><button onclick="EDS=null;EDPICK=null;closeModal()">Cancelar</button></div>`)}
 // ---------- Conta do dono: R$ 10 bi em caixa ao começar ----------
 const DEV_H='9b3796ed0a2a73dd4e942d9a7c8ce66ec4a769cb64e47d593635e17ca2aa4855';let IS_DEV=false;
 async function checkDev(email,owner){try{if(owner){IS_DEV=true;return}if(!email)return;const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email.trim().toLowerCase()));IS_DEV=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===DEV_H}catch(e){}}
