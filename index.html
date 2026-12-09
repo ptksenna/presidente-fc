@@ -294,7 +294,7 @@ function playRound(){if(S.over||S.round>=ROUNDS)return;
   return {myGame,f,resTxt};}
 
 function premio(pos){if(pos>16)return 0;return Math.round((48.1-(pos-1)*2.6)*10)/10;}
-function endSeason(){const pos=myPos(),pr=premio(pos);S.caixa+=pr;computeQual();negSeason();evalPlan();safSeason(pos);
+function endSeason(){const pos=myPos(),pr=premio(pos);S.caixa+=pr;computeQual();negSeason();evalPlan();safSeason(pos);try{presSeason()}catch(e){}
   S.hist.push({season:S.season,pos,pts:S.table[S.club][0]});
   addLog(`🏁 Fim do Brasileirão ${S.season}: ${pos}º lugar. Premiação ${brl(pr)}.`);
   const ob=objetivo();if(pos<=ob.max)S.conselho=clamp(S.conselho+15,0,100);else S.conselho=clamp(S.conselho-12,0,100);
@@ -1494,8 +1494,8 @@ function redes(){initRedes();const c=CLUBS[S.club];const pct=Math.round(S.torcid
   <div class="card"><h3>O que estão cobrando</h3>${redesCobranca().map(([i,t])=>`<div class="news">${i} ${esc(t)}</div>`).join('')}
    <div class="sep"></div><div class="mut small" style="margin-bottom:6px">Responder a torcida (1x por rodada, pode dar ruim):</div>
    <div class="btns" style="margin-top:0"><button onclick="redesResp('nota')">📄 Nota oficial</button><button onclick="redesResp('live')">🎥 Live</button><button onclick="redesResp('cala')">🤐 Silêncio</button></div></div>
-  <div class="tabs">${[['all','Tudo'],['tw','Torcida'],['news','Notícias'],['meme','Memes']].map(([k,l])=>`<button class="${REDF===k?'on':''}" onclick="REDF='${k}';render()">${l}</button>`).join('')}</div>
-  ${F.length?F.slice(0,40).map(f=>f.k==='meme'?`<div class="card" data-emoji style="text-align:center"><div class="mut small" style="text-align:left">${esc(f.u)} · R${f.r}</div><div style="font-size:17px;font-weight:700;margin:10px 4px">${esc(f.t)}</div><div class="mut small">❤️ ${f.l} mil · 🔁 viralizando</div></div>`
+  ${presComposer()}<div class="tabs">${[['all','Tudo'],['pres','Meus posts'],['tw','Torcida'],['news','Notícias'],['meme','Memes']].map(([k,l])=>`<button class="${REDF===k?'on':''}" onclick="REDF='${k}';render()">${l}</button>`).join('')}</div>
+  ${F.length?F.slice(0,40).map(f=>f.k==='pres'?presCard(f):f.k==='meme'?`<div class="card" data-emoji style="text-align:center"><div class="mut small" style="text-align:left">${esc(f.u)} · R${f.r}</div><div style="font-size:17px;font-weight:700;margin:10px 4px">${esc(f.t)}</div><div class="mut small">❤️ ${f.l} mil · 🔁 viralizando</div></div>`
    :`<div class="card" data-emoji style="padding:10px 12px"><div class="flex"><span>${ic[f.k]}</span><b class="small grow" style="${f.k==='news'?'color:var(--neon)':''}">${esc(f.k==='news'?f.u:f.u)}</b><span class="mut small">R${f.r}</span></div><div style="margin-top:4px;${f.k==='news'?'font-weight:700':''}">${esc(f.t)}</div><div class="mut small" style="margin-top:4px">${f.m==='bad'?'💢':f.m==='good'?'💚':'💬'} ${f.l} mil interações</div></div>`).join('')
    :'<div class="card"><p class="mut">Ainda não tem nada. Jogue uma partida e veja a internet reagir.</p></div>'}`;}
 let REDF='all';
@@ -1806,6 +1806,44 @@ function redesMatch(g){if(!g)return;const x=ctx(g),mood=x.w?'good':x.d?'neu':'ba
   if(x.w&&x.ws>=3)postU('meme',[`${x.ws} vitórias seguidas e já tem torcedor marcando passagem pro Mundial ✈️🏆`,`Torcida do ${x.c.s} depois de ${x.ws} vitórias: "agora é nosso" 😎`,`Rival assistindo o ${x.c.s} ganhar a ${x.ws}ª seguida: 😐📺`],'@memesdabola','good');
   if(x.l&&x.st>=3)postU('news',[`Organizada promete protesto e pede "Fora, presidente" após ${x.st} derrotas seguidas`,`Conselho do ${x.c.n} se reúne em caráter de urgência`],pick(JORN),'bad');
   if(S.round>=8&&x.pos>=17)postU('news',[`${x.c.n} na zona de rebaixamento: conselheiros já falam em impeachment`,`Z4: ${x.c.n} vive o pior momento da temporada`],pick(JORN),'bad');}
+
+// ---------- O PRESIDENTE NAS REDES: postar, receber comentários, virar notícia ----------
+const PRES_QUICK=[['Agradecer a torcida','Obrigado, torcida! Vocês são o maior patrimônio desse clube. Juntos até o fim!'],['Prometer reforço','Pode confiar: reforços de peso estão chegando. Vem coisa grande aí.'],['Cobrar o elenco','Não aceito essa postura. Quem não honrar a camisa vai ter que procurar outro clube.'],['Pedir desculpas','Peço desculpas à torcida. O momento é ruim e a responsabilidade é minha.'],['Prometer título','Esse ano é nosso. Pode escrever: vamos ser campeões!'],['Provocar o rival','Domingo tem clássico e o rival já sabe como termina. Freguês é freguês.'],['Apoiar o técnico','O técnico tem total respaldo da diretoria. Ninguém vai cair por pressão.'],['Ingresso mais barato','Ouvimos vocês: no próximo jogo em casa o ingresso vai baixar!']];
+function presHandle(){return '@presidente_'+CLUBS[S.club].s.toLowerCase()}
+function classify(t){const s=t.toLowerCase();const has=a=>a.some(w=>s.includes(w));return {
+  thanks:has(['obrigad','valeu','gratid','vocês são','torcida é']),promReinf:has(['reforço','contrata','vem coisa','chegando']),promTitle:has(['campeã','título','titulo','taça','esse ano é nosso','vamos ganhar tudo']),
+  attack:has(['vergonha','não aceito','nao aceito','procurar outro','postura','lixo','péssim','pessim','culpa dos jogadores','mercenári']),sorry:has(['desculp','perdão','perdao','responsabilidade é minha','errei']),
+  rival:has(['rival','freguês','fregues','clássico','classico','chora',...(RIVAL[CLUBS[S.club].s]||[]).map(r=>CLUBS.find(c=>c.s===r)?.n.toLowerCase()||'zz')]),coach:has(['técnico','tecnico','treinador','respaldo','professor']),
+  ticket:has(['ingresso','preço','promoç','meia-entrada']),curse:has(['porra','caralho','merda','fdp','puta'])}}
+function presPost(txt){txt=(txt||'').trim();if(!txt)return toast('Escreva alguma coisa.');if(txt.length>220)txt=txt.slice(0,220);
+  const c=CLUBS[S.club],k=classify(txt),bad=(S.streak||0)>=2||S.torcida<40,good=(S.wstreak||0)>=2;
+  const n=(S.presN&&S.presN.r===S.round&&S.presN.s===S.season)?S.presN.n:0;S.presN={r:S.round,s:S.season,n:n+1};const fade=n>=2?0.3:n?0.6:1;
+  let d=0,news=null,rep=[];const R=(u,t)=>rep.push({u,t});const tn=TORC_N[c.s]||'torcida';
+  if(k.thanks){d+=bad?0.5:2;R(handle('raiz'),bad?'Agradece com resultado, presidente':'É nós, presidente! Tamo junto');R(handle('torcedora'),'Isso que eu gosto de ver ❤️');}
+  if(k.promReinf){d+=1.5;S.promReinf=(S.promReinf||0)+1;R(handle('corneta'),pick(['Print tirado. Vou cobrar','Já ouvi isso antes...','Quero nome, não promessa']));R(handle('otimista'),'Agora vai! Confia 🙏');news=`Presidente do ${c.n} promete "reforços de peso" nas redes`;}
+  if(k.promTitle){d+=good?2:0.5;S.promTitle=S.season;R(handle('corneta'),pick(['Guardem esse post 📸','Isso vai virar meme em dezembro','Promessa de presidente vale tanto quanto ingresso de cambista']));R(handle('veio'),'Já vi muito presidente falar isso');news=`Presidente do ${c.n} crava título: "${txt.slice(0,60)}${txt.length>60?'…':''}"`;}
+  if(k.attack){d+=bad?1.5:-1;S.morale=(S.morale||0)-1.2;R(handle('raiz'),bad?'Finalmente alguém falou! Cobra mesmo':'Expor jogador em público? Que isso, presidente');R(handle('analista'),'Esse tipo de post racha o vestiário');news=`Presidente do ${c.n} detona o elenco nas redes e clima esquenta no CT`;}
+  if(k.sorry){d+=bad?2:-0.5;R(handle('socio'),bad?'Pelo menos assumiu. Agora age':'Pedir desculpa do nada? Tá escondendo alguma coisa?');R(handle('mae'),'Força, presidente. Fase ruim passa');}
+  if(k.rival){d+=good?2:-1.5;R(rivalHk(),pick(['Vem que tem 😂','Fala muito pra quem não ganha nada','Printado. Domingo a gente conversa']));R(handle('memeiro'),good?'O presidente é dos nossos KKKKK':'Provocar com esse time? Coragem...');news=`Presidente do ${c.n} provoca rival e post viraliza`;}
+  if(k.coach){const t=tecNome();d+=bad?-1:0.5;R(handle('corneta'),bad?`Respaldo pro ${t}? Então o problema é você também`:`Boa, deixa o ${t} trabalhar`);news=bad?`Mesmo com crise, presidente banca ${t} no ${c.n}`:null;}
+  if(k.ticket){d+=2.5;S.promTicket=1;R(handle('socio'),'Agora sim! Vou levar a família');R(handle('estatistico'),'Vamos ver se cumpre. Último jogo era R$ '+Math.round(S.ingresso));}
+  if(k.curse){d-=2;S.conselho=clamp(S.conselho-4,0,100);R(handle('veio'),'Presidente falando palavrão? Que exemplo');news=`Presidente do ${c.n} perde a linha nas redes; conselho reage`;}
+  if(!rep.length){d+=bad?-0.5:0.5;R(handle(pick(PERS)),pick(bad?['Posta menos e trabalha mais','Ninguém pediu','Cadê os resultados?']:['Boa, presidente','Tamo junto','Manda mais']));R(handle(pick(PERS)),pick(['Ok','Quem é esse','E o reforço?','Respondeu nada com nada']));}
+  if(n>=2)R(handle('memeiro'),'Presidente vive no Twitter, por isso o time tá assim');
+  d=Math.round(d*fade*10)/10;S.torcida=clamp(S.torcida+d,0,100);
+  const likes=Math.round(rnd(1,20)*(1+Math.abs(d)/2)*10)/10;
+  initRedes();S.feed.unshift({r:S.round,s:S.season,k:'pres',u:presHandle(),t:txt,l:likes,m:d>0?'good':d<0?'bad':'neu',rep:rep.slice(0,4),d});S.feed=S.feed.slice(0,70);
+  if(news){S.feed.splice(1,0,{r:S.round,s:S.season,k:'news',u:pick(JORN),t:news,l:Math.round(rnd(3,25)*10)/10,m:d<0?'bad':'neu'});addLog('📰 '+news);}
+  addLog(`📱 Você postou nas redes (${d>0?'+':''}${d} de humor da torcida).`);PRES_DRAFT='';save();render();toast(d>0?'A torcida curtiu':d<0?'Pegou mal...':'Repercussão morna');}
+let PRES_DRAFT='';
+function presComposer(){return `<div class="card"><div class="flex" style="align-items:flex-start;gap:10px"><div style="flex:none;line-height:0">${shield(S.club,34)}</div><div class="grow">
+  <textarea id="presTxt" maxlength="220" rows="3" placeholder="O que o presidente quer dizer pra torcida?" oninput="PRES_DRAFT=this.value" style="width:100%;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;resize:vertical">${esc(PRES_DRAFT)}</textarea>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${PRES_QUICK.map(([l,t],i)=>`<button class="s" style="font-size:12px;padding:5px 9px" onclick="PRES_DRAFT=PRES_QUICK[${i}][1];render()">${l}</button>`).join('')}</div>
+  <div class="flex"><span class="mut small grow">${presHandle()} · tudo que você posta repercute</span><button class="p" onclick="presPost(document.getElementById('presTxt').value)">Postar</button></div></div></div></div>`}
+function presCard(f){return `<div class="card" data-emoji style="padding:12px;border-color:var(--neon)"><div class="flex" style="gap:8px"><div style="flex:none;line-height:0">${shield(S.club,26)}</div><b class="grow">${esc(f.u)} <span class="pill g" style="font-size:10px">oficial</span></b><span class="mut small">R${f.r}</span></div>
+  <div style="margin:6px 0 4px;font-size:15px">${esc(f.t)}</div><div class="mut small">${f.l} mil curtidas · ${f.d>0?'<span style="color:var(--grass)">torcida +'+f.d+'</span>':f.d<0?'<span style="color:var(--red)">torcida '+f.d+'</span>':'repercussão morna'}</div>
+  ${(f.rep||[]).length?`<div style="margin-top:8px;border-left:2px solid var(--line);padding-left:10px">${f.rep.map(r=>`<div style="margin:6px 0"><b class="small">${esc(r.u)}</b> <span class="small">${esc(r.t)}</span></div>`).join('')}</div>`:''}</div>`}
+function presSeason(){if(S.promTitle===S.season){const won=(S.titles||[]).some(t=>String(t[0])===String(S.season));if(!won){S.torcida=clamp(S.torcida-6,0,100);post('meme',`O presidente do ${CLUBS[S.club].n} em janeiro: "esse ano é nosso" · Em dezembro: 🫠`,'@memesdabola','bad');post('news',`Torcida do ${CLUBS[S.club].n} relembra promessa de título não cumprida do presidente`,pick(JORN),'bad');}else post('tw','O presidente prometeu e cumpriu. Respeita! 🏆',handle('raiz'),'good');S.promTitle=null}}
 
 function estNome(){const c=CLUBS[S.club];if(S.mando==='alt'&&altStadium(S.club))return (S.neg&&S.neg.altNome)||altStadium(S.club).nome;return (S.neg&&S.neg.estNome)||c.est}
 function migrateCups(){const r=S.round;initCups();const idx=S.cal.findIndex(e=>e[0]==='L'&&e[1]===r);for(let i=0;i<idx;i++){const e=S.cal[i];if(e[0]!=='L')playCup(e);}S.ci=Math.max(0,idx);if(S.round>=ROUNDS)S.ci=S.cal.findIndex((e,i)=>i>0&&S.cal[i-1][0]==='L'&&S.cal[i-1][1]===ROUNDS-1);}
